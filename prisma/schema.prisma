@@ -1,0 +1,212 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  userExams       UserExam[]
+  userProgress    UserProgress[]
+  quizAttempts    QuizAttempt[]
+  mockTestAttempts MockTestAttempt[]
+}
+
+model Exam {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lessons   Lesson[]
+  userExams UserExam[]
+  mockTestAttempts MockTestAttempt[]
+}
+
+model Lesson {
+  id       String @id @default(cuid())
+  title    String
+  examId   String
+  position Int    // For ordering lessons within an exam
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  exam   Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  topics Topic[]
+}
+
+model Topic {
+  id         String @id @default(cuid())
+  title      String
+  lessonId   String
+  position   Int    // For ordering topics within a lesson
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  lesson     Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  video      Video?
+  summary    Summary?
+  flashcards Flashcard[]
+  mcqs       MCQ[]
+  userProgress UserProgress[]
+  quizAttempts QuizAttempt[]
+}
+
+model Video {
+  id          String @id @default(cuid())
+  topicId     String @unique
+  videoId     String // YouTube video ID
+  title       String
+  description String?
+  thumbnail   String?
+  duration    Int?   // Duration in seconds
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+}
+
+model Summary {
+  id      String @id @default(cuid())
+  topicId String @unique
+  content String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+}
+
+model Flashcard {
+  id      String @id @default(cuid())
+  topicId String
+  front   String
+  back    String
+  position Int    // For ordering flashcards
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+}
+
+model MCQ {
+  id          String @id @default(cuid())
+  topicId     String
+  question    String
+  options     String // JSON array of options
+  correctAnswer Int  // Index of the correct answer (0-based)
+  explanation String?
+  difficulty  Int    @default(1) // 1-5 scale
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  quizAttempts QuizAttemptMCQ[]
+}
+
+model UserExam {
+  id        String   @id @default(cuid())
+  userId    String
+  examId    String
+  enrolledAt DateTime @default(now())
+  completedAt DateTime?
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, examId])
+}
+
+model UserProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  topicId     String
+  isCompleted Boolean  @default(false)
+  completedAt DateTime?
+  bestScore   Int      @default(0) // Best quiz score (0-100)
+  attempts    Int      @default(0) // Number of quiz attempts
+
+  // Relations
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+}
+
+model QuizAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  topicId   String
+  score     Int      // Score (0-100)
+  answers   String   // JSON array of selected answers
+  completed Boolean  @default(false)
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+
+  // Relations
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  mcqs  QuizAttemptMCQ[]
+
+  @@unique([userId, topicId])
+}
+
+model QuizAttemptMCQ {
+  id            String @id @default(cuid())
+  quizAttemptId String
+  mcqId         String
+  selectedAnswer Int   // Index of selected answer (0-based)
+  isCorrect     Boolean
+
+  // Relations
+  quizAttempt QuizAttempt @relation(fields: [quizAttemptId], references: [id], onDelete: Cascade)
+  mcq         MCQ         @relation(fields: [mcqId], references: [id], onDelete: Cascade)
+
+  @@unique([quizAttemptId, mcqId])
+}
+
+model MockTestAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  examId    String
+  score     Int      // Score (0-100)
+  answers   String   // JSON array of selected answers
+  timeSpent Int      // Time spent in seconds
+  completed Boolean  @default(false)
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+}
+
+enum Role {
+  ADMIN
+  USER
+}
