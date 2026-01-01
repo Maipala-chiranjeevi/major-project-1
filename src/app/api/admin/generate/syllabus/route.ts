@@ -6,7 +6,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions)
-    
+
     if (!session || session.user?.role !== "ADMIN") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
@@ -17,7 +17,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Exam ID and prompt are required" }, { status: 400 })
     }
 
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY as string);
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      console.error("GEMINI_API_KEY is not defined");
+      return NextResponse.json({ error: "Server configuration error: Missing AI API key" }, { status: 500 });
+    }
+
+    const genAI = new GoogleGenerativeAI(apiKey);
 
     const systemPrompt = `You are an expert educational content creator. Generate a comprehensive exam syllabus based on the user's requirements. 
     The response should be in JSON format with the following structure:
@@ -41,7 +47,7 @@ export async function POST(req: NextRequest) {
     Return ONLY the JSON object without any markdown formatting or code blocks.`
 
     const combinedPrompt = `System: ${systemPrompt}\nUser: ${prompt}`;
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-pro"});
+    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
     const result = await model.generateContent(combinedPrompt);
     let content = result.response.text();
 

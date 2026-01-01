@@ -59,13 +59,13 @@ export default function TopicPage() {
   const router = useRouter()
   const params = useParams()
   const topicId = params.id as string
-  
+
   const [topic, setTopic] = useState<Topic | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [currentFlashcardIndex, setCurrentFlashcardIndex] = useState(0)
   const [showFlashcardBack, setShowFlashcardBack] = useState(false)
-  const [quizAnswers, setQuizAnswers] = useState<number[]>([])
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({})
   const [quizSubmitted, setQuizSubmitted] = useState(false)
   const [quizScore, setQuizScore] = useState(0)
 
@@ -84,12 +84,12 @@ export default function TopicPage() {
 
   const fetchTopic = async () => {
     try {
-      const response = await fetch(`/api/topics/${topicId}`)
+      const response = await fetch(`/api/topics/${topicId}`, { cache: 'no-store' })
       if (response.ok) {
         const data = await response.json()
         setTopic(data)
-        // Initialize quiz answers
-        setQuizAnswers(new Array(data.mcqs.length).fill(-1))
+        // Do not reset answers here as it clears state during re-fetch after submission
+        // setQuizAnswers({})
       } else {
         setError("Failed to fetch topic")
       }
@@ -100,19 +100,20 @@ export default function TopicPage() {
     }
   }
 
-  const handleQuizAnswer = (questionIndex: number, answerIndex: number) => {
-    const newAnswers = [...quizAnswers]
-    newAnswers[questionIndex] = answerIndex
-    setQuizAnswers(newAnswers)
+  const handleQuizAnswer = (questionId: string, answerIndex: number) => {
+    setQuizAnswers(prev => ({
+      ...prev,
+      [questionId]: answerIndex
+    }))
   }
 
   const submitQuiz = async () => {
     if (!topic) return
 
     let correctAnswers = 0
-    topic.mcqs.forEach((mcq, index) => {
-      // SCORING LOGIC: This is already correct
-      if (quizAnswers[index] === Number(mcq.correctAnswer)) {
+    topic.mcqs.forEach((mcq) => {
+      // SCORING LOGIC: Match by ID
+      if (quizAnswers[mcq.id] === Number(mcq.correctAnswer)) {
         correctAnswers++
       }
     })
@@ -131,13 +132,17 @@ export default function TopicPage() {
         body: JSON.stringify({
           topicId,
           answers: quizAnswers,
-          score
+          // score is calculated on server now, but we can send it or omit it. 
+          // The server ignores client score for security.
+          // score 
         }),
       })
 
       if (response.ok) {
+        const result = await response.json()
+        console.log("Quiz Submission Result:", result)
         // FIX: Re-fetch topic data to update userProgress and completion status
-        fetchTopic() 
+        fetchTopic()
       }
     } catch (error) {
       console.error("Error saving quiz attempt:", error)
@@ -145,7 +150,7 @@ export default function TopicPage() {
   }
 
   const resetQuiz = () => {
-    setQuizAnswers(new Array(topic?.mcqs.length || 0).fill(-1))
+    setQuizAnswers({})
     setQuizSubmitted(false)
     setQuizScore(0)
   }
@@ -334,7 +339,7 @@ export default function TopicPage() {
                         </p>
                       </div>
                     </Card>
-                    
+
                     <div className="flex justify-between items-center">
                       <Button
                         variant="outline"
@@ -392,9 +397,9 @@ export default function TopicPage() {
                               >
                                 <input
                                   type="radio"
-                                  name={`question-${questionIndex}`}
-                                  checked={quizAnswers[questionIndex] === optionIndex}
-                                  onChange={() => handleQuizAnswer(questionIndex, optionIndex)}
+                                  name={`question-${mcq.id}`}
+                                  checked={quizAnswers[mcq.id] === optionIndex}
+                                  onChange={() => handleQuizAnswer(mcq.id, optionIndex)}
                                   disabled={quizSubmitted}
                                   className="text-blue-600"
                                 />
@@ -405,8 +410,8 @@ export default function TopicPage() {
                           {quizSubmitted && (
                             <div className="space-y-2">
                               {/* FIX: Apply Number() conversion here for correct display logic */}
-                              <div className={`text-sm ${quizAnswers[questionIndex] === Number(mcq.correctAnswer) ? 'text-green-600' : 'text-red-600'}`}>
-                                {quizAnswers[questionIndex] === Number(mcq.correctAnswer) ? '✓ Correct' : '✗ Incorrect'}
+                              <div className={`text-sm ${quizAnswers[mcq.id] === Number(mcq.correctAnswer) ? 'text-green-600' : 'text-red-600'}`}>
+                                {quizAnswers[mcq.id] === Number(mcq.correctAnswer) ? '✓ Correct' : '✗ Incorrect'}
                               </div>
                               {mcq.explanation && (
                                 <div className="text-sm text-gray-600 bg-gray-50 p-2 rounded">
@@ -418,11 +423,11 @@ export default function TopicPage() {
                         </div>
                       </Card>
                     ))}
-                    
+
                     {!quizSubmitted ? (
                       <Button
                         onClick={submitQuiz}
-                        disabled={quizAnswers.some(answer => answer === -1)}
+                        disabled={Object.keys(quizAnswers).length < topic.mcqs.length}
                         className="w-full"
                       >
                         Submit Quiz

@@ -31,9 +31,9 @@ export default function MockTestPage() {
   const router = useRouter()
   const params = useParams()
   const examId = params.id as string
-  
+
   const [questions, setQuestions] = useState<MockTestQuestion[]>([])
-  const [answers, setAnswers] = useState<number[]>([])
+  const [answers, setAnswers] = useState<Record<string, number>>({})
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [timeLeft, setTimeLeft] = useState(3600) // 60 minutes in seconds
   const [testStarted, setTestStarted] = useState(false)
@@ -45,7 +45,7 @@ export default function MockTestPage() {
   const [warningCount, setWarningCount] = useState(0)
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  
+
   const timerRef = useRef<NodeJS.Timeout | null>(null)
   const blurCountRef = useRef(0)
   const startTimeRef = useRef<number>(Date.now())
@@ -68,7 +68,7 @@ export default function MockTestPage() {
       if (document.hidden && testStarted && !testCompleted) {
         blurCountRef.current++
         setWarningCount(blurCountRef.current)
-        
+
         if (blurCountRef.current >= 3) {
           // Auto-submit test after 3 warnings
           handleSubmitTest(true)
@@ -112,7 +112,7 @@ export default function MockTestPage() {
       if (response.ok) {
         const data = await response.json()
         setQuestions(data)
-        setAnswers(new Array(data.length).fill(-1))
+        setAnswers({})
       } else {
         setError("Failed to fetch mock test questions")
       }
@@ -127,7 +127,7 @@ export default function MockTestPage() {
     try {
       // Request fullscreen
       await document.documentElement.requestFullscreen()
-      
+
       setTestStarted(true)
       startTimeRef.current = Date.now()
     } catch (error) {
@@ -137,10 +137,11 @@ export default function MockTestPage() {
     }
   }
 
-  const handleAnswer = (questionIndex: number, answerIndex: number) => {
-    const newAnswers = [...answers]
-    newAnswers[questionIndex] = answerIndex
-    setAnswers(newAnswers)
+  const handleAnswer = (questionId: string, answerIndex: number) => {
+    setAnswers(prev => ({
+      ...prev,
+      [questionId]: answerIndex
+    }))
   }
 
   const nextQuestion = () => {
@@ -165,9 +166,10 @@ export default function MockTestPage() {
     setTestCompleted(true)
 
     // Calculate score
+    // Calculate score (Client-side estimate only, server does real calc)
     let correctAnswers = 0
-    questions.forEach((question, index) => {
-      if (answers[index] === question.correctAnswer) {
+    questions.forEach((question) => {
+      if (answers[question.id] === question.correctAnswer) {
         correctAnswers++
       }
     })
@@ -188,7 +190,8 @@ export default function MockTestPage() {
         body: JSON.stringify({
           examId,
           answers,
-          score: testScore,
+          // score is calculated on server
+          // score: testScore,
           timeSpent,
           completed: true,
           warnings: warningCount
@@ -214,8 +217,8 @@ export default function MockTestPage() {
   }
 
   const getProgress = () => {
-    const answered = answers.filter(answer => answer !== -1).length
-    return Math.round((answered / questions.length) * 100)
+    const answeredCount = Object.keys(answers).length
+    return Math.round((answeredCount / questions.length) * 100)
   }
 
   if (status === "loading" || loading) {
@@ -259,7 +262,7 @@ export default function MockTestPage() {
                 You scored {score}% out of 100%
               </p>
             </div>
-            
+
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <p className="font-medium">Questions</p>
@@ -288,14 +291,14 @@ export default function MockTestPage() {
             )}
 
             <div className="flex gap-2">
-              <Button 
-                onClick={() => router.push(`/exams/${examId}`)} 
+              <Button
+                onClick={() => router.push(`/exams/${examId}`)}
                 className="flex-1"
               >
                 Back to Exam
               </Button>
-              <Button 
-                onClick={() => router.push("/progress")} 
+              <Button
+                onClick={() => router.push("/progress")}
                 variant="outline"
                 className="flex-1"
               >
@@ -364,7 +367,7 @@ export default function MockTestPage() {
               </span>
             </div>
           </div>
-          
+
           <div className="flex items-center gap-4">
             {warningCount > 0 && (
               <Badge variant="destructive">
@@ -376,8 +379,8 @@ export default function MockTestPage() {
                 Fullscreen Active
               </Badge>
             )}
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               size="sm"
               onClick={() => setShowConfirmDialog(true)}
             >
@@ -431,7 +434,7 @@ export default function MockTestPage() {
             <CardContent>
               <div className="space-y-4">
                 <p className="text-lg font-medium">{currentQ.question}</p>
-                
+
                 <div className="space-y-2">
                   {currentQ.options.map((option, index) => (
                     <label
@@ -441,8 +444,8 @@ export default function MockTestPage() {
                       <input
                         type="radio"
                         name={`question-${currentQuestion}`}
-                        checked={answers[currentQuestion] === index}
-                        onChange={() => handleAnswer(currentQuestion, index)}
+                        checked={answers[currentQ.id] === index}
+                        onChange={() => handleAnswer(currentQ.id, index)}
                         className="text-blue-600"
                       />
                       <span className="flex-1">{option}</span>
@@ -462,14 +465,14 @@ export default function MockTestPage() {
             >
               Previous
             </Button>
-            
+
             <div className="text-sm text-gray-600">
-              {answers.filter(a => a !== -1).length} of {questions.length} answered
+              {Object.keys(answers).length} of {questions.length} answered
             </div>
 
             <Button
               onClick={currentQuestion === questions.length - 1 ? () => setShowConfirmDialog(true) : nextQuestion}
-              disabled={currentQuestion === questions.length - 1 && answers.some(a => a === -1)}
+              disabled={currentQuestion === questions.length - 1 && Object.keys(answers).length < questions.length}
             >
               {currentQuestion === questions.length - 1 ? "Submit Test" : "Next"}
             </Button>
@@ -490,7 +493,7 @@ export default function MockTestPage() {
             <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>
               Cancel
             </Button>
-            <Button onClick={() => handleSubmitTest()}>
+            <Button onClick={() => handleSubmitTest(true)}>
               Submit Test
             </Button>
           </DialogFooter>

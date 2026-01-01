@@ -4,15 +4,23 @@ import { useState, useEffect } from "react"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Search, Filter } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { PlusCircle, Edit, Trash2 } from "lucide-react"
 import AppLayout from "@/components/app-layout"
+
 
 interface Exam {
   id: string
@@ -33,14 +41,10 @@ export default function AdminExams() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [isDialogOpen, setIsDialogOpen] = useState(false)
-  const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all")
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    isActive: true
-  })
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [newExam, setNewExam] = useState({ title: "", description: "", isActive: true })
 
+  // Redirect if not admin
   useEffect(() => {
     if (status === "unauthenticated") {
       router.push("/auth/signin")
@@ -56,6 +60,8 @@ export default function AdminExams() {
   }, [session])
 
   const fetchExams = async () => {
+    setLoading(true)
+    setError("")
     try {
       const response = await fetch("/api/admin/exams")
       if (response.ok) {
@@ -71,39 +77,45 @@ export default function AdminExams() {
     }
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const createExam = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!newExam.title || !newExam.description) {
+      setError("Title and description are required.")
+      return
+    }
+
+    setIsSubmitting(true)
     setError("")
 
     try {
       const response = await fetch("/api/admin/exams", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newExam),
       })
 
       if (response.ok) {
+        setNewExam({ title: "", description: "", isActive: true })
         setIsDialogOpen(false)
-        setFormData({ title: "", description: "", isActive: true })
         fetchExams()
       } else {
         const data = await response.json()
-        setError(data.error || "Failed to create exam")
+        setError(data.error || "Failed to create exam.")
       }
     } catch (error) {
-      setError("An error occurred while creating exam")
+      setError("An error occurred while creating the exam.")
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
   const toggleExamStatus = async (examId: string, isActive: boolean) => {
+    setIsSubmitting(true)
+    setError("")
     try {
       const response = await fetch(`/api/admin/exams/${examId}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive }),
       })
 
@@ -114,19 +126,32 @@ export default function AdminExams() {
       }
     } catch (error) {
       setError("An error occurred while updating exam status")
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
-  const filteredExams = exams.filter((exam) => {
-    const matchesSearch = exam.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (exam.description && exam.description.toLowerCase().includes(searchTerm.toLowerCase()))
-    
-    const matchesStatus = statusFilter === "all" || 
-                         (statusFilter === "active" && exam.isActive) ||
-                         (statusFilter === "inactive" && !exam.isActive)
-    
-    return matchesSearch && matchesStatus
-  })
+  const deleteExam = async (examId: string, examTitle: string) => {
+    if (!confirm(`Are you sure you want to delete the exam: ${examTitle}? This action cannot be undone.`)) {
+      return
+    }
+
+    setIsSubmitting(true)
+    setError("")
+    try {
+      const response = await fetch(`/api/admin/exams/${examId}`, { method: "DELETE" })
+      if (response.ok) {
+        fetchExams()
+      } else {
+        const data = await response.json()
+        setError(data.error || "Failed to delete exam")
+      }
+    } catch (error) {
+      setError("An error occurred while deleting the exam")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   if (status === "loading" || loading) {
     return <div className="min-h-screen flex items-center justify-center">Loading...</div>
@@ -143,11 +168,9 @@ export default function AdminExams() {
           <div className="flex justify-between items-center mb-8">
             <div>
               <h1 className="text-3xl font-bold text-gray-900">Manage Exams</h1>
-              <p className="text-gray-600">Create and manage exams</p>
+              <p className="text-gray-600">Create, view, and manage available exams.</p>
             </div>
-            <Button onClick={() => router.push("/admin")}>
-              Back to Admin Dashboard
-            </Button>
+            <Button onClick={() => router.push("/admin")}>Back to Admin Dashboard</Button>
           </div>
 
           {error && (
@@ -156,141 +179,97 @@ export default function AdminExams() {
             </Alert>
           )}
 
-          <div className="mb-6 space-y-4">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                <Input
-                  placeholder="Search exams by title or description..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-              <div className="flex gap-2">
-                <Select value={statusFilter} onValueChange={(value: "all" | "active" | "inactive") => setStatusFilter(value)}>
-                  <SelectTrigger className="w-[140px]">
-                    <SelectValue placeholder="Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button>Create New Exam</Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Create New Exam</DialogTitle>
-                      <DialogDescription>
-                        Add a new exam to the platform
-                      </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={handleSubmit}>
-                      <div className="space-y-4">
-                        <div>
-                          <Label htmlFor="title">Title</Label>
-                          <Input
-                            id="title"
-                            value={formData.title}
-                            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <Label htmlFor="description">Description</Label>
-                          <Input
-                            id="description"
-                            value={formData.description}
-                            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                      <DialogFooter className="mt-6">
-                        <Button type="submit">Create Exam</Button>
-                      </DialogFooter>
-                    </form>
-                  </DialogContent>
-                </Dialog>
-              </div>
-            </div>
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-gray-600">
-                Showing {filteredExams.length} of {exams.length} exams
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSearchTerm("")
-                  setStatusFilter("all")
-                }}
-              >
-                Clear Filters
-              </Button>
-            </div>
+          <div className="mb-8">
+            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add New Exam
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                  <DialogTitle>Create New Exam</DialogTitle>
+                  <DialogDescription>Enter the details for the new exam. Click save when done.</DialogDescription>
+                </DialogHeader>
+                <form onSubmit={createExam} className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="title">Title</Label>
+                    <Input
+                      id="title"
+                      value={newExam.title}
+                      onChange={(e) => setNewExam({ ...newExam, title: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="description">Description</Label>
+                    <Textarea
+                      id="description"
+                      value={newExam.description}
+                      onChange={(e) => setNewExam({ ...newExam, description: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <DialogFooter>
+                    <Button type="submit" disabled={isSubmitting}>
+                      {isSubmitting ? "Saving..." : "Save Exam"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredExams.map((exam) => (
-            <Card key={exam.id} className="hover:shadow-lg transition-shadow">
-              <CardHeader>
-                <div className="flex justify-between items-start">
-                  <CardTitle className="text-lg">{exam.title}</CardTitle>
-                  <Badge variant={exam.isActive ? "default" : "secondary"}>
-                    {exam.isActive ? "Active" : "Inactive"}
-                  </Badge>
-                </div>
-                <CardDescription>{exam.description}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  <p className="text-sm text-gray-600">
-                    Lessons: {exam._count?.lessons || 0}
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Enrolled Users: {exam._count?.userExams || 0}
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Created: {new Date(exam.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <div className="flex gap-2 mt-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => toggleExamStatus(exam.id, !exam.isActive)}
-                  >
-                    {exam.isActive ? "Deactivate" : "Activate"}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => router.push(`/admin/lessons?examId=${exam.id}`)}
-                  >
-                    Manage Lessons
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {filteredExams.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-gray-500">
-              {exams.length === 0 
-                ? "No exams found. Create your first exam to get started." 
-                : "No exams match your search criteria."
-              }
-            </p>
+            {exams.length === 0 ? (
+              <p className="text-gray-500">No exams have been created yet.</p>
+            ) : (
+              exams.map((exam) => (
+                <Card key={exam.id} className="hover:shadow-lg transition-shadow">
+                  <CardHeader>
+                    <div className="flex justify-between items-start">
+                      <CardTitle className="text-lg">{exam.title}</CardTitle>
+                    </div>
+                    <CardDescription>{exam.description}</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-gray-600">
+                      Lessons: {exam._count?.lessons || 0} | Enrolled Users: {exam._count?.userExams || 0}
+                    </p>
+                    <p className="text-sm text-gray-600">Created: {new Date(exam.createdAt).toLocaleDateString()}</p>
+                    <div className="flex gap-2 mt-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => toggleExamStatus(exam.id, !exam.isActive)}
+                        disabled={isSubmitting}
+                      >
+                        {exam.isActive ? "Deactivate" : "Activate"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => router.push(`/admin/lessons?examId=${exam.id}`)}
+                        disabled={isSubmitting}
+                      >
+                        Manage Lessons
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => deleteExam(exam.id, exam.title)}
+                        disabled={isSubmitting}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
           </div>
-        )}
+        </div>
       </div>
-    </div>
     </AppLayout>
   )
 }

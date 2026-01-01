@@ -5,16 +5,16 @@ import { db } from "@/lib/db"
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { topicId: string } }
+  { params }: { params: Promise<{ topicId: string }> }
 ) {
   try {
     const session = await getServerSession(authOptions)
-    
+
     if (!session || session.user?.role !== "ADMIN") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const { topicId } = params
+    const { topicId } = await params
 
     // Check if video exists for this topic
     const existingVideo = await db.video.findUnique({

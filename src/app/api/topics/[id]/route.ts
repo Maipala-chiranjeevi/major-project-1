@@ -3,18 +3,20 @@ import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
 
+export const dynamic = 'force-dynamic'
+
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession(authOptions)
-    
+
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const topicId = params.id
+    const { id: topicId } = await params
 
     const topic = await db.topic.findUnique({
       where: { id: topicId },
@@ -54,7 +56,9 @@ export async function GET(
       mcqs: topic.mcqs.map(mcq => ({
         ...mcq,
         options: JSON.parse(mcq.options as string)
-      }))
+      })),
+      // Fix: Flatten userProgress array to single object or null
+      userProgress: topic.userProgress.length > 0 ? topic.userProgress[0] : null
     }
 
     return NextResponse.json(topicWithParsedMCQs)

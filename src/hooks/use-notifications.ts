@@ -31,15 +31,13 @@ export const useNotifications = () => {
 
       // Connect to socket
       socket.on('connect', () => {
-        console.log('Connected to notification server')
         setIsConnected(true)
-        
+
         // Join user-specific room
         socket.emit('join-user-room', session.user.id)
       })
 
       socket.on('disconnect', () => {
-        console.log('Disconnected from notification server')
         setIsConnected(false)
       })
 
@@ -53,7 +51,7 @@ export const useNotifications = () => {
 
       // Listen for welcome message
       socket.on('message', (msg: { text: string; senderId: string; timestamp: string }) => {
-        console.log('Socket message:', msg)
+        // console.log('Socket message:', msg)
       })
 
       // Cleanup on unmount
@@ -67,15 +65,15 @@ export const useNotifications = () => {
   }, [session])
 
   const markAsRead = (notificationId: string) => {
-    setNotifications(prev => 
-      prev.map(notif => 
+    setNotifications(prev =>
+      prev.map(notif =>
         notif.id === notificationId ? { ...notif, read: true } : notif
       )
     )
   }
 
   const markAllAsRead = () => {
-    setNotifications(prev => 
+    setNotifications(prev =>
       prev.map(notif => ({ ...notif, read: true }))
     )
   }

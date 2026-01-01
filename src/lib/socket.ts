@@ -10,18 +10,18 @@ interface NotificationData {
 
 export const setupSocket = (io: Server) => {
   io.on('connection', (socket) => {
-    console.log('Client connected:', socket.id);
-    
+    // console.log('Client connected:', socket.id);
+
     // Join user-specific room if userId is provided
     socket.on('join-user-room', (userId: string) => {
       socket.join(`user-${userId}`);
-      console.log(`User ${userId} joined their room`);
+      // console.log(`User ${userId} joined their room`);
     });
 
     // Handle notifications
     socket.on('send-notification', (notification: NotificationData) => {
-      console.log('Notification received:', notification);
-      
+      // console.log('Notification received:', notification);
+
       // Broadcast to specific user if userId is provided, otherwise broadcast to all
       if (notification.userId) {
         io.to(`user-${notification.userId}`).emit('notification', {
@@ -47,7 +47,7 @@ export const setupSocket = (io: Server) => {
         userId: data.userId,
         data: { topicId: data.topicId, score: data.score }
       };
-      
+
       io.to(`user-${data.userId}`).emit('notification', {
         ...notification,
         timestamp: new Date().toISOString(),
@@ -64,7 +64,7 @@ export const setupSocket = (io: Server) => {
         userId: data.userId,
         data: { examId: data.examId }
       };
-      
+
       io.to(`user-${data.userId}`).emit('notification', {
         ...notification,
         timestamp: new Date().toISOString(),
@@ -81,7 +81,7 @@ export const setupSocket = (io: Server) => {
         userId: data.userId,
         data: { achievement: data.achievement }
       };
-      
+
       io.to(`user-${data.userId}`).emit('notification', {
         ...notification,
         timestamp: new Date().toISOString(),
@@ -96,7 +96,7 @@ export const setupSocket = (io: Server) => {
         title: 'System Message',
         message: data.message
       };
-      
+
       if (data.targetUsers && data.targetUsers.length > 0) {
         // Send to specific users
         data.targetUsers.forEach(userId => {
@@ -127,7 +127,7 @@ export const setupSocket = (io: Server) => {
 
     // Handle disconnect
     socket.on('disconnect', () => {
-      console.log('Client disconnected:', socket.id);
+      // console.log('Client disconnected:', socket.id);
     });
 
     // Send welcome message

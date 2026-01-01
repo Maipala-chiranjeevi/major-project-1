@@ -10,14 +10,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import Link from "next/link"
 
-export default function SignIn() {
+import { Suspense } from "react"
+
+function SignInContent() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
-  
+
   // Get message from URL parameters (e.g., ?message=Registration successful)
   const message = searchParams.get("message")
 
@@ -27,20 +29,15 @@ export default function SignIn() {
     setError("")
 
     try {
-      console.log("Attempting sign in with email:", email)
       const result = await signIn("credentials", {
         email,
         password,
         redirect: false,
       })
-
-      console.log("Sign in result:", result)
-
       if (result?.error) {
         console.error("Sign in error:", result.error)
         setError("Invalid credentials")
       } else {
-        console.log("Sign in successful, redirecting to dashboard")
         // Use window.location for a full page redirect to avoid any client-side routing issues
         window.location.href = "/dashboard"
       }
@@ -106,12 +103,18 @@ export default function SignIn() {
                 Sign up
               </Link>
             </p>
-            <p className="text-xs text-gray-500">
-              Demo credentials: any email with password "password"
-            </p>
+
           </div>
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+export default function SignIn() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+      <SignInContent />
+    </Suspense>
   )
 }

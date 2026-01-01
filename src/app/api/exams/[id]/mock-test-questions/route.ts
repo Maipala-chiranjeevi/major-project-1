@@ -5,16 +5,16 @@ import { db } from "@/lib/db"
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession(authOptions)
-    
+
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const examId = params.id
+    const { id: examId } = await params
 
     // Get all topics for this exam
     const topics = await db.topic.findMany({
@@ -42,7 +42,7 @@ export async function GET(
 
     // Fetch questions from each topic
     let allQuestions: any[] = []
-    
+
     for (const topic of topics) {
       const topicQuestions = await db.mCQ.findMany({
         where: {

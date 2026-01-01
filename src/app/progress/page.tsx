@@ -17,6 +17,11 @@ interface UserExam {
     id: string
     title: string
     description?: string
+    lessons: {
+      _count: {
+        topics: number
+      }
+    }[]
   }
   enrolledAt: string
   completedAt?: string
@@ -96,10 +101,10 @@ export default function ProgressPage() {
   const fetchUserData = async () => {
     try {
       const [examsRes, progressRes, quizzesRes, mockTestsRes] = await Promise.all([
-        fetch("/api/user/exams"),
-        fetch("/api/user/progress"),
-        fetch("/api/user/quiz-attempts"),
-        fetch("/api/user/mock-test-attempts")
+        fetch("/api/user/exams", { cache: 'no-store' }),
+        fetch("/api/user/progress", { cache: 'no-store' }),
+        fetch("/api/user/quiz-attempts", { cache: 'no-store' }),
+        fetch("/api/user/mock-test-attempts", { cache: 'no-store' })
       ])
 
       if (examsRes.ok) {
@@ -110,6 +115,7 @@ export default function ProgressPage() {
       if (progressRes.ok) {
         const progressData = await progressRes.json()
         setUserProgress(progressData)
+
       }
 
       if (quizzesRes.ok) {
@@ -129,16 +135,36 @@ export default function ProgressPage() {
   }
 
   const calculateOverallProgress = () => {
-    if (userProgress.length === 0) return 0
-    const completedTopics = userProgress.filter(p => p.isCompleted).length
-    return Math.round((completedTopics / userProgress.length) * 100)
+    if (userExams.length === 0) return 0
+
+    // Calculate total topics across all enrolled exams
+    const totalTopicsAllExams = userExams.reduce((sum, userExam) => {
+      // Safely access _count just in case
+      const examTopics = userExam.exam.lessons?.reduce((lessonSum, lesson) => lessonSum + (lesson._count?.topics || 0), 0) || 0
+      return sum + examTopics
+    }, 0)
+
+    if (totalTopicsAllExams === 0) return 0
+
+    // Calculate total completed topics
+    const totalCompletedTopics = userProgress.filter(p => p.isCompleted).length
+
+    return Math.round((totalCompletedTopics / totalTopicsAllExams) * 100)
   }
 
   const getExamProgress = (examId: string) => {
-    const examTopics = userProgress.filter(p => p.topic.lesson.exam.id === examId)
-    if (examTopics.length === 0) return 0
-    const completedTopics = examTopics.filter(p => p.isCompleted).length
-    return Math.round((completedTopics / examTopics.length) * 100)
+    const userExam = userExams.find(e => e.exam.id === examId)
+    if (!userExam) return 0
+
+    // Get total topics in this exam
+    const totalExamTopics = userExam.exam.lessons?.reduce((sum, lesson) => sum + (lesson._count?.topics || 0), 0) || 0
+
+    if (totalExamTopics === 0) return 0
+
+    // Get number of completed topics for this exam
+    const completedTopics = userProgress.filter(p => p.topic.lesson.exam.id === examId && p.isCompleted).length
+
+    return Math.round((completedTopics / totalExamTopics) * 100)
   }
 
   const getAverageQuizScore = () => {
@@ -177,267 +203,267 @@ export default function ProgressPage() {
             </Button>
           </div>
 
-        {error && (
-          <Alert variant="destructive" className="mb-4">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+          {error && (
+            <Alert variant="destructive" className="mb-4">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        {/* Overview Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium">Overall Progress</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{calculateOverallProgress()}%</div>
-              <Progress value={calculateOverallProgress()} className="mt-2" />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium">Enrolled Exams</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{userExams.length}</div>
-              <p className="text-xs text-gray-600 mt-2">
-                {userExams.filter(e => e.completedAt).length} completed
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium">Average Quiz Score</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{getAverageQuizScore()}%</div>
-              <p className="text-xs text-gray-600 mt-2">
-                {quizAttempts.filter(q => q.completed).length} attempts
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium">Best Mock Test</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{getBestMockTestScore()}%</div>
-              <p className="text-xs text-gray-600 mt-2">
-                {mockTestAttempts.filter(t => t.completed).length} attempts
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <Tabs defaultValue="exams" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="exams">My Exams</TabsTrigger>
-            <TabsTrigger value="topics">Topic Progress</TabsTrigger>
-            <TabsTrigger value="quizzes">Quiz History</TabsTrigger>
-            <TabsTrigger value="mocktests">Mock Tests</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="exams" className="space-y-4">
+          {/* Overview Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             <Card>
               <CardHeader>
-                <CardTitle>My Enrolled Exams</CardTitle>
-                <CardDescription>
-                  View your progress in each exam
-                </CardDescription>
+                <CardTitle className="text-sm font-medium">Overall Progress</CardTitle>
               </CardHeader>
               <CardContent>
-                {userExams.length === 0 ? (
-                  <p className="text-gray-500">You haven't enrolled in any exams yet.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {userExams.map((userExam) => (
-                      <Card key={userExam.id} className="p-4">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <h4 className="font-medium">{userExam.exam.title}</h4>
-                            <p className="text-sm text-gray-600">{userExam.exam.description}</p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              Enrolled: {new Date(userExam.enrolledAt).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Badge variant={userExam.completedAt ? "default" : "secondary"}>
-                              {userExam.completedAt ? "Completed" : "In Progress"}
-                            </Badge>
-                          </div>
-                        </div>
-                        <div className="mt-4">
-                          <div className="flex justify-between items-center mb-2">
-                            <span className="text-sm font-medium">Progress</span>
-                            <span className="text-sm text-gray-600">{getExamProgress(userExam.exam.id)}%</span>
-                          </div>
-                          <Progress value={getExamProgress(userExam.exam.id)} />
-                        </div>
-                        <div className="mt-4">
-                          <Button
-                            size="sm"
-                            onClick={() => router.push(`/exams/${userExam.exam.id}`)}
-                          >
-                            Continue Learning
-                          </Button>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
+                <div className="text-2xl font-bold">{calculateOverallProgress()}%</div>
+                <Progress value={calculateOverallProgress()} className="mt-2" />
               </CardContent>
             </Card>
-          </TabsContent>
 
-          <TabsContent value="topics" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Topic Progress</CardTitle>
-                <CardDescription>
-                  Detailed progress for each topic
-                </CardDescription>
+                <CardTitle className="text-sm font-medium">Enrolled Exams</CardTitle>
               </CardHeader>
               <CardContent>
-                {userProgress.length === 0 ? (
-                  <p className="text-gray-500">No topic progress data available.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {userProgress.map((progress) => (
-                      <Card key={progress.id} className="p-4">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <h4 className="font-medium">{progress.topic.title}</h4>
-                            <p className="text-sm text-gray-600">
-                              {progress.topic.lesson.exam.title} - {progress.topic.lesson.title}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Badge variant={progress.isCompleted ? "default" : "secondary"}>
-                              {progress.isCompleted ? "Completed" : "In Progress"}
-                            </Badge>
-                          </div>
-                        </div>
-                        <div className="mt-4 grid grid-cols-3 gap-4">
-                          <div>
-                            <p className="text-sm font-medium">Best Score</p>
-                            <p className="text-lg font-bold">{progress.bestScore}%</p>
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium">Attempts</p>
-                            <p className="text-lg font-bold">{progress.attempts}</p>
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium">Status</p>
-                            <p className="text-sm">
-                              {progress.isCompleted 
-                                ? `Completed on ${new Date(progress.completedAt!).toLocaleDateString()}`
-                                : "In Progress"
-                              }
-                            </p>
-                          </div>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
+                <div className="text-2xl font-bold">{userExams.length}</div>
+                <p className="text-xs text-gray-600 mt-2">
+                  {userExams.filter(e => e.completedAt).length} completed
+                </p>
               </CardContent>
             </Card>
-          </TabsContent>
 
-          <TabsContent value="quizzes" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Quiz History</CardTitle>
-                <CardDescription>
-                  Your quiz attempts and scores
-                </CardDescription>
+                <CardTitle className="text-sm font-medium">Average Quiz Score</CardTitle>
               </CardHeader>
               <CardContent>
-                {quizAttempts.length === 0 ? (
-                  <p className="text-gray-500">No quiz attempts yet.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {quizAttempts.map((attempt) => (
-                      <Card key={attempt.id} className="p-4">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <h4 className="font-medium">{attempt.topic.title}</h4>
-                            <p className="text-sm text-gray-600">
-                              {attempt.topic.lesson.exam.title}
-                            </p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              Started: {new Date(attempt.startedAt).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Badge variant={attempt.completed ? "default" : "secondary"}>
-                              {attempt.completed ? "Completed" : "In Progress"}
-                            </Badge>
-                            <span className="text-sm font-medium">{attempt.score}%</span>
-                          </div>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
+                <div className="text-2xl font-bold">{getAverageQuizScore()}%</div>
+                <p className="text-xs text-gray-600 mt-2">
+                  {quizAttempts.filter(q => q.completed).length} attempts
+                </p>
               </CardContent>
             </Card>
-          </TabsContent>
 
-          <TabsContent value="mocktests" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Mock Test Attempts</CardTitle>
-                <CardDescription>
-                  Your mock test performance
-                </CardDescription>
+                <CardTitle className="text-sm font-medium">Best Mock Test</CardTitle>
               </CardHeader>
               <CardContent>
-                {mockTestAttempts.length === 0 ? (
-                  <p className="text-gray-500">No mock test attempts yet.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {mockTestAttempts.map((attempt) => (
-                      <Card key={attempt.id} className="p-4">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <h4 className="font-medium">{attempt.exam.title}</h4>
-                            <p className="text-sm text-gray-600">
-                              Started: {new Date(attempt.startedAt).toLocaleDateString()}
-                            </p>
-                            {attempt.completed && (
+                <div className="text-2xl font-bold">{getBestMockTestScore()}%</div>
+                <p className="text-xs text-gray-600 mt-2">
+                  {mockTestAttempts.filter(t => t.completed).length} attempts
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Tabs defaultValue="exams" className="w-full">
+            <TabsList className="grid w-full grid-cols-4">
+              <TabsTrigger value="exams">My Exams</TabsTrigger>
+              <TabsTrigger value="topics">Topic Progress</TabsTrigger>
+              <TabsTrigger value="quizzes">Quiz History</TabsTrigger>
+              <TabsTrigger value="mocktests">Mock Tests</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="exams" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>My Enrolled Exams</CardTitle>
+                  <CardDescription>
+                    View your progress in each exam
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {userExams.length === 0 ? (
+                    <p className="text-gray-500">You haven't enrolled in any exams yet.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {userExams.map((userExam) => (
+                        <Card key={userExam.id} className="p-4">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <h4 className="font-medium">{userExam.exam.title}</h4>
+                              <p className="text-sm text-gray-600">{userExam.exam.description}</p>
                               <p className="text-xs text-gray-500 mt-1">
-                                Completed: {new Date(attempt.completedAt!).toLocaleDateString()}
+                                Enrolled: {new Date(userExam.enrolledAt).toLocaleDateString()}
                               </p>
-                            )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={userExam.completedAt ? "default" : "secondary"}>
+                                {userExam.completedAt ? "Completed" : "In Progress"}
+                              </Badge>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <Badge variant={attempt.completed ? "default" : "secondary"}>
-                              {attempt.completed ? "Completed" : "In Progress"}
-                            </Badge>
-                            <span className="text-sm font-medium">{attempt.score}%</span>
-                          </div>
-                        </div>
-                        {attempt.completed && (
                           <div className="mt-4">
-                            <p className="text-sm text-gray-600">
-                              Time spent: {Math.floor(attempt.timeSpent / 60)}m {attempt.timeSpent % 60}s
-                            </p>
+                            <div className="flex justify-between items-center mb-2">
+                              <span className="text-sm font-medium">Progress</span>
+                              <span className="text-sm text-gray-600">{getExamProgress(userExam.exam.id)}%</span>
+                            </div>
+                            <Progress value={getExamProgress(userExam.exam.id)} />
                           </div>
-                        )}
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+                          <div className="mt-4">
+                            <Button
+                              size="sm"
+                              onClick={() => router.push(`/exams/${userExam.exam.id}`)}
+                            >
+                              Continue Learning
+                            </Button>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="topics" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Topic Progress</CardTitle>
+                  <CardDescription>
+                    Detailed progress for each topic
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {userProgress.length === 0 ? (
+                    <p className="text-gray-500">No topic progress data available.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {userProgress.map((progress) => (
+                        <Card key={progress.id} className="p-4">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <h4 className="font-medium">{progress.topic.title}</h4>
+                              <p className="text-sm text-gray-600">
+                                {progress.topic.lesson.exam.title} - {progress.topic.lesson.title}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={progress.isCompleted ? "default" : "secondary"}>
+                                {progress.isCompleted ? "Completed" : "In Progress"}
+                              </Badge>
+                            </div>
+                          </div>
+                          <div className="mt-4 grid grid-cols-3 gap-4">
+                            <div>
+                              <p className="text-sm font-medium">Best Score</p>
+                              <p className="text-lg font-bold">{progress.bestScore}%</p>
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium">Attempts</p>
+                              <p className="text-lg font-bold">{progress.attempts}</p>
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium">Status</p>
+                              <p className="text-sm">
+                                {progress.isCompleted
+                                  ? `Completed on ${new Date(progress.completedAt!).toLocaleDateString()}`
+                                  : "In Progress"
+                                }
+                              </p>
+                            </div>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="quizzes" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Quiz History</CardTitle>
+                  <CardDescription>
+                    Your quiz attempts and scores
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {quizAttempts.length === 0 ? (
+                    <p className="text-gray-500">No quiz attempts yet.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {quizAttempts.map((attempt) => (
+                        <Card key={attempt.id} className="p-4">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <h4 className="font-medium">{attempt.topic.title}</h4>
+                              <p className="text-sm text-gray-600">
+                                {attempt.topic.lesson.exam.title}
+                              </p>
+                              <p className="text-xs text-gray-500 mt-1">
+                                Started: {new Date(attempt.startedAt).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={attempt.completed ? "default" : "secondary"}>
+                                {attempt.completed ? "Completed" : "In Progress"}
+                              </Badge>
+                              <span className="text-sm font-medium">{attempt.score}%</span>
+                            </div>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="mocktests" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Mock Test Attempts</CardTitle>
+                  <CardDescription>
+                    Your mock test performance
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {mockTestAttempts.length === 0 ? (
+                    <p className="text-gray-500">No mock test attempts yet.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {mockTestAttempts.map((attempt) => (
+                        <Card key={attempt.id} className="p-4">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <h4 className="font-medium">{attempt.exam.title}</h4>
+                              <p className="text-sm text-gray-600">
+                                Started: {new Date(attempt.startedAt).toLocaleDateString()}
+                              </p>
+                              {attempt.completed && (
+                                <p className="text-xs text-gray-500 mt-1">
+                                  Completed: {new Date(attempt.completedAt!).toLocaleDateString()}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={attempt.completed ? "default" : "secondary"}>
+                                {attempt.completed ? "Completed" : "In Progress"}
+                              </Badge>
+                              <span className="text-sm font-medium">{attempt.score}%</span>
+                            </div>
+                          </div>
+                          {attempt.completed && (
+                            <div className="mt-4">
+                              <p className="text-sm text-gray-600">
+                                Time spent: {Math.floor(attempt.timeSpent / 60)}m {attempt.timeSpent % 60}s
+                              </p>
+                            </div>
+                          )}
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        </div>
       </div>
-    </div>
     </AppLayout>
   )
 }
